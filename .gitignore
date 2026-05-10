@@ -1,5 +1,7 @@
 # Локальные ключи / секреты (копия api_keys.example.json)
 api_keys.json
+ci_supabase_defines.json
+ci_pwa_defines.json
 .env
 .env.local
 .env.production

@@ -1,20 +1,24 @@
-# Сборка Flutter Web и выкладка на GitHub Pages.
+# Отдельная iPhone/PWA-версия: сборка Flutter Web и выкладка на GitHub Pages.
 # Repository → Settings → Pages → Source: GitHub Actions.
 #
 # Secrets (Repository Actions и/или Environment "github-pages"):
 #   SUPABASE_URL        — https://<ref>.supabase.co или …/rest/v1/ из Dashboard (клиент обрежет хвост).
 #   SUPABASE_ANON_KEY   — anon public key (Dashboard → Settings → API)
+#   WEATHER_API_KEY     — OpenWeatherMap API key (опционально; пусто — блок погоды скрыт)
 #
 # Ключи в бандл: два флага --dart-define=… из env (секреты шага). При проблемах с
 # кавычками в значениях можно заменить на jq + --dart-define-from-file=dart_defines.json.
 #
+# Android APK этот workflow не собирает и не трогает.
+# Обновление PWA без изменения Android-процесса:
+#   git push origin HEAD:iphone-pwa
 # Корень приложения: /city_app/ → https://<user>.github.io/city_app/
 
-name: Deploy to GitHub Pages
+name: Deploy iPhone PWA
 
 on:
   push:
-    branches: [main, master]
+    branches: [iphone-pwa]
   workflow_dispatch:
 
 permissions:
@@ -41,24 +45,27 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Build web (Supabase из secrets → --dart-define)
+      - name: Build iPhone PWA (Supabase из secrets → --dart-define-from-file)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
-            echo "::error::Пустые secrets: задайте SUPABASE_URL и SUPABASE_ANON_KEY (Repository / Environment github-pages)."
+            echo "::error::Пустые secrets: задайте SUPABASE_URL и SUPABASE_ANON_KEY (Repository → Settings → Secrets and variables → Actions, либо Environment «github-pages»)."
             exit 1
           fi
+          jq -n --arg url "$SUPABASE_URL" --arg key "$SUPABASE_ANON_KEY" \
+            '{SUPABASE_URL:$url, SUPABASE_ANON_KEY:$key}' > ci_pwa_defines.json
           flutter build web \
             --release \
             --base-href "/city_app/" \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define-from-file=ci_pwa_defines.json \
+            --dart-define=WEATHER_API_KEY="$WEATHER_API_KEY" \
             --no-wasm-dry-run
-          jq -n --arg url "$SUPABASE_URL" --arg key "$SUPABASE_ANON_KEY" \
-            '{SUPABASE_URL:$url, SUPABASE_ANON_KEY:$key}' > build/web/api_keys.json
+          cp ci_pwa_defines.json build/web/api_keys.json
+          touch build/web/.nojekyll
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
